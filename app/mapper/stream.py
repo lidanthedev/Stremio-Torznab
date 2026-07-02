@@ -8,6 +8,7 @@ from email.utils import format_datetime
 from typing import Any
 from urllib.parse import urlencode
 
+from ..api.download import register_stream
 from ..parser.query import ParsedQuery, StremioContentType
 from ..torznab.channel import render_item
 
@@ -145,6 +146,7 @@ def map_stream_to_item(
     imdb_hint: str | None,
     tvdb_hint: str | None,
     tmdb_hint: str | None,
+    base_url: str,
 ) -> MappedItem | None:
     name = (stream.get("name") or "").strip()
     description = (stream.get("description") or "").strip()
@@ -165,13 +167,13 @@ def map_stream_to_item(
 
     info_hash = _infohash_from_stream(stream)
     http_link = _http_link(stream)
-    trackers = _trackers_from_sources(stream.get("sources"))
 
     if info_hash is None and http_link is None:
         return None
 
-    magnet_url = _make_magnet(info_hash, trackers=trackers) if info_hash else None
-    link = magnet_url or http_link or ""
+    stream_url = http_link or ""
+    torrent_hash = info_hash or hashlib.sha256(stream_url.encode()).hexdigest()[:40]
+    download_url = f"{base_url}/download/{torrent_hash}.torrent"
 
     if filename:
         title = filename
@@ -180,7 +182,14 @@ def map_stream_to_item(
     elif description:
         title = description.splitlines()[0]
     else:
-        title = hashlib.sha256(link.encode("utf-8", "replace")).hexdigest()[:16]
+        title = hashlib.sha256(stream_url.encode("utf-8", "replace")).hexdigest()[:16]
+
+    register_stream(
+        info_hash=torrent_hash,
+        stream_url=stream_url,
+        filename=title,
+        file_size=size_bytes,
+    )
     title_normalized = _normalize_title(title)
 
     resolution = _first(_RES_RE, blob)
@@ -213,12 +222,12 @@ def map_stream_to_item(
     xml = render_item(
         title=title_normalized,
         guid=_stable_guid(stream, info_hash),
-        link=link,
+        link=download_url,
         pub_date=pub_date,
         description=description or title_normalized,
         size_bytes=size_bytes,
         info_hash=info_hash,
-        magnet_url=magnet_url,
+        magnet_url=None,
         category_ids=cats,
         seeders=seeders,
         leechers=leechers,
@@ -281,6 +290,7 @@ def map_streams(
     imdb_hint: str | None,
     tvdb_hint: str | None,
     tmdb_hint: str | None,
+    base_url: str,
 ) -> list[MappedItem]:
     items: list[MappedItem] = []
     for s in streams:
@@ -290,6 +300,7 @@ def map_streams(
             imdb_hint=imdb_hint,
             tvdb_hint=tvdb_hint,
             tmdb_hint=tmdb_hint,
+            base_url=base_url,
         )
         if mapped is not None:
             items.append(mapped)

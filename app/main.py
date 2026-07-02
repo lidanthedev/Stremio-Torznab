@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import PlainTextResponse, Response
 
+from .api.download import router as download_router
 from .api.routes import router as api_router
 from .config import configure_logging, load_settings
 from .stremio.client import StremioClient, StremioError
@@ -57,6 +58,7 @@ def create_app() -> FastAPI:
         return PlainTextResponse(f"upstream error: {exc}", status_code=502)
 
     app.include_router(api_router)
+    app.include_router(download_router)
 
     @app.get("/", include_in_schema=False)
     async def root() -> PlainTextResponse:

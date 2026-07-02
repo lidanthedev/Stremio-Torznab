@@ -3,6 +3,8 @@ from __future__ import annotations
 from app.mapper.stream import _categories, map_streams
 from app.parser.query import parse_query
 
+_BASE = "http://localhost:8000"
+
 
 def test_map_stream_with_url_only() -> None:
     parsed = parse_query(t="movie", params={"imdbid": "tt0111161"})
@@ -20,16 +22,17 @@ def test_map_stream_with_url_only() -> None:
         imdb_hint=parsed.imdb,
         tvdb_hint=None,
         tmdb_hint=None,
+        base_url=_BASE,
     )
     assert len(items) == 1
     xml = items[0].xml
     assert "<title>Foo.mkv</title>" in xml
-    assert "infohash" not in xml.lower()
-    assert "magneturl" not in xml.lower()
+    assert "download/" in xml
+    assert ".torrent" in xml
     assert "resolution" in xml
 
 
-def test_map_stream_with_infohash_produces_magnet() -> None:
+def test_map_stream_with_infohash_produces_download_url() -> None:
     parsed = parse_query(t="movie", params={"imdbid": "tt0111161"})
     streams = [
         {
@@ -45,11 +48,11 @@ def test_map_stream_with_infohash_produces_magnet() -> None:
         imdb_hint=parsed.imdb,
         tvdb_hint=None,
         tmdb_hint=None,
+        base_url=_BASE,
     )
     assert len(items) == 1
     xml = items[0].xml
-    assert "magnet:?xt=urn:btih:" in xml
-    assert "ab12cd34" in xml
+    assert "download/ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34.torrent" in xml
 
 
 def test_map_stream_season_episode_attrs() -> None:
@@ -69,6 +72,7 @@ def test_map_stream_season_episode_attrs() -> None:
         imdb_hint=parsed.imdb,
         tvdb_hint=None,
         tmdb_hint=None,
+        base_url=_BASE,
     )
     assert len(items) == 1
     xml = items[0].xml
@@ -87,7 +91,7 @@ def test_no_explicit_categories_uses_content_type() -> None:
     assert 2080 in result
 
 
-def test_stremthru_url_extracts_hash_and_builds_magnet() -> None:
+def test_stremthru_url_extracts_hash_for_download() -> None:
     parsed = parse_query(t="movie", params={"imdbid": "tt0111161"})
     stremthru_url = (
         "https://stremthrufortheweebs.midnightignite.me/stremio/torz/"
@@ -109,16 +113,14 @@ def test_stremthru_url_extracts_hash_and_builds_magnet() -> None:
         imdb_hint=parsed.imdb,
         tvdb_hint=None,
         tmdb_hint=None,
+        base_url=_BASE,
     )
     assert len(items) == 1
     xml = items[0].xml
-    assert "71feec966a66cedfba5556f464b9c7c4286f6883" in xml
-    assert "magnet:?xt=urn:btih:" in xml
-    assert "infohash" in xml.lower()
-    assert "magneturl" in xml.lower()
+    assert "download/71feec966a66cedfba5556f464b9c7c4286f6883.torrent" in xml
 
 
-def test_comet_url_extracts_hash_and_builds_magnet() -> None:
+def test_comet_url_extracts_hash_for_download() -> None:
     parsed = parse_query(t="movie", params={"imdbid": "tt0111161"})
     comet_url = (
         "https://cometfortheweebs.midnightignite.me/eyJtYXhSZXN1bHRz/"
@@ -139,8 +141,8 @@ def test_comet_url_extracts_hash_and_builds_magnet() -> None:
         imdb_hint=parsed.imdb,
         tvdb_hint=None,
         tmdb_hint=None,
+        base_url=_BASE,
     )
     assert len(items) == 1
     xml = items[0].xml
-    assert "1857bb63daa8f8f886d52d4b33e920ef61f8dce7" in xml
-    assert "magnet:?xt=urn:btih:" in xml
+    assert "download/1857bb63daa8f8f886d52d4b33e920ef61f8dce7.torrent" in xml

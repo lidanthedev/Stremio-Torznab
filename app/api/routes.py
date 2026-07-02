@@ -145,6 +145,7 @@ async def _dispatch_search(request: Request, t: str, params: dict[str, str]) -> 
         imdb_hint=parsed.imdb,
         tvdb_hint=parsed.tvdb,
         tmdb_hint=parsed.tmdb,
+        base_url=_build_self_url(request).rsplit("/api", 1)[0],
     )
     items_xml = [m.xml for m in mapped]
     return render_channel(items=items_xml)
