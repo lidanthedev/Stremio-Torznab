@@ -1,0 +1,58 @@
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import PlainTextResponse, Response
+
+from .api.routes import router as api_router
+from .config import configure_logging, load_settings
+from .stremio.client import StremioClient, StremioError
+
+log = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings = app.state.settings
+    app.state.stremio = StremioClient(settings)
+    log.info("stremio client pointed at %s", settings.addon_url or "(not configured)")
+    try:
+        yield
+    finally:
+        client: StremioClient = app.state.stremio
+        await client.aclose()
+
+
+def create_app() -> FastAPI:
+    settings = load_settings()
+    configure_logging(settings.log_level)
+
+    app = FastAPI(
+        title=settings.title,
+        version="0.1.0",
+        docs_url="/docs",
+        redoc_url=None,
+        openapi_url="/openapi.json",
+        lifespan=lifespan,
+    )
+    app.state.settings = settings
+
+    @app.exception_handler(StremioError)
+    async def _stremio_error(request: Request, exc: StremioError) -> Response:
+        log.warning("stremio error: %s", exc)
+        return PlainTextResponse(f"upstream error: {exc}", status_code=502)
+
+    app.include_router(api_router)
+
+    @app.get("/", include_in_schema=False)
+    async def root() -> PlainTextResponse:
+        msg = f"{settings.title} — Torznab indexer backed by Stremio.\nTry: /api?t=caps\n"
+        return PlainTextResponse(msg)
+
+    return app
+
+
+app = create_app()
