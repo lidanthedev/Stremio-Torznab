@@ -12,6 +12,8 @@ from ..parser.query import ParsedQuery, StremioContentType
 from ..torznab.channel import render_item
 
 _INFOHASH_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+_STREMTHRU_HASH_RE = re.compile(r"/tb/([0-9a-fA-F]{40})/")
+_COMET_HASH_RE = re.compile(r"/playback/([0-9a-fA-F]{40})/")
 
 _RES_RE = re.compile(r"\b(2160p|1440p|1080p|720p|480p|360p|4k|uhd)\b", re.IGNORECASE)
 _CODEC_RE = re.compile(r"\b(av1|hevc|x265|h\.?264|x264|h\.?265|x265|avc)\b", re.IGNORECASE)
@@ -113,6 +115,11 @@ def _infohash_from_stream(stream: dict[str, Any]) -> str | None:
         v = stream.get(key)
         if isinstance(v, str) and _INFOHASH_RE.match(v):
             return v.lower()
+    url = stream.get("url")
+    if isinstance(url, str):
+        m = _STREMTHRU_HASH_RE.search(url) or _COMET_HASH_RE.search(url)
+        if m:
+            return m.group(1).lower()
     return None
 
 

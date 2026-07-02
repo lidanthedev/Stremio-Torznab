@@ -106,13 +106,13 @@ def render_item(
         extra_attrs.append('<torznab:attr name="downloadvolumefactor" value="0"/>')
         extra_attrs.append('<torznab:attr name="uploadvolumefactor" value="1"/>')
 
-    enclosure_url = link if link.startswith(("http://", "https://")) else ""
-    enclosure_xml = ""
-    if enclosure_url:
+    if link.startswith(("magnet:", "http://", "https://")):
         enclosure_xml = (
-            f"\n      <enclosure url={xml_quoteattr(enclosure_url)} "
+            f'\n      <enclosure url={xml_quoteattr(link)} '
             'length="0" type="application/x-bittorrent"/>'
         )
+    else:
+        enclosure_xml = ""
 
     return (
         "    <item>\n"
