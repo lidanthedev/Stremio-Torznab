@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.mapper.stream import map_streams
+from app.mapper.stream import _categories, map_streams
 from app.parser.query import parse_query
 
 
@@ -74,3 +74,14 @@ def test_map_stream_season_episode_attrs() -> None:
     xml = items[0].xml
     assert 'name="season" value="1"' in xml
     assert 'name="episode" value="2"' in xml
+
+
+def test_explicit_categories_override_content_type() -> None:
+    result = _categories("movie", resolution=None, explicit=[5000, 5040])
+    assert result == [5000, 5040]
+
+
+def test_no_explicit_categories_uses_content_type() -> None:
+    result = _categories("movie", resolution=None)
+    assert 2000 in result
+    assert 2080 in result

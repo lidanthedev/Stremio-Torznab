@@ -10,20 +10,31 @@ from fastapi.responses import PlainTextResponse, Response
 from .api.routes import router as api_router
 from .config import configure_logging, load_settings
 from .stremio.client import StremioClient, StremioError
+from .stremio.search import SearchResolver
 
 log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    import httpx
+
     settings = app.state.settings
     app.state.stremio = StremioClient(settings)
+    app.state.search_resolver = SearchResolver(
+        httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=5.0, read=10.0, write=10.0, pool=10.0),
+            follow_redirects=True,
+            headers={"User-Agent": "stremio-torznab/0.1"},
+        )
+    )
     log.info("stremio client pointed at %s", settings.addon_url or "(not configured)")
     try:
         yield
     finally:
         client: StremioClient = app.state.stremio
         await client.aclose()
+        await app.state.search_resolver.aclose()
 
 
 def create_app() -> FastAPI:

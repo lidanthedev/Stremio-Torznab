@@ -201,7 +201,7 @@ def map_stream_to_item(
 
     pub_date = format_datetime(datetime.now(UTC))
 
-    cats = _categories(query.content_type, resolution=resolution)
+    cats = _categories(query.content_type, resolution=resolution, explicit=query.categories)
 
     xml = render_item(
         title=title_normalized,
@@ -235,7 +235,14 @@ def _normalize_title(t: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
-def _categories(content_type: StremioContentType, *, resolution: str | None) -> list[int]:
+def _categories(
+    content_type: StremioContentType,
+    *,
+    resolution: str | None,
+    explicit: list[int] | None = None,
+) -> list[int]:
+    if explicit:
+        return explicit
     cats: list[int] = []
     if content_type == "movie":
         cats.append(2000)

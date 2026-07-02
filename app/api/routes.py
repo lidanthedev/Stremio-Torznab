@@ -9,8 +9,9 @@ from fastapi.responses import PlainTextResponse, Response
 
 from ..config import Settings
 from ..mapper.stream import map_streams
-from ..parser.query import parse_query
+from ..parser.query import ParsedQuery, parse_query
 from ..stremio.client import StremioClient
+from ..stremio.search import SearchResolver
 from ..torznab.caps import render_caps, render_error
 from ..torznab.channel import render_channel
 
@@ -21,6 +22,10 @@ router = APIRouter()
 
 def _client(request: Request) -> StremioClient:
     return request.app.state.stremio
+
+
+def _resolver(request: Request) -> SearchResolver:
+    return request.app.state.search_resolver
 
 
 def _settings(request: Request) -> Settings:
@@ -54,38 +59,82 @@ async def api_root_slash(request: Request):
     return await _dispatch(request, dict(request.query_params))
 
 
+@router.get("/api/api", include_in_schema=False)
+@router.get("/api/api/", include_in_schema=False)
+async def api_double_root(request: Request) -> Response:
+    return await _dispatch(request, dict(request.query_params))
+
+
 @router.get("/api/caps", include_in_schema=False)
 async def api_caps(request: Request) -> str:
     return render_caps(title=_settings(request).title, server_url=_build_self_url(request))
 
 
-async def _collect_streams(
+async def _fetch_streams_for_ids(
     *,
     client: StremioClient,
-    parsed: Any,
+    content_type: str,
+    ids: list[str],
 ) -> list[dict[str, Any]]:
     async def fetch_one(sid: str) -> list[dict[str, Any]]:
         try:
-            return await client.fetch_streams(parsed.content_type, sid)
+            return await client.fetch_streams(content_type, sid)
         except Exception as e:
-            log.warning("stream fetch failed for %s/%s: %s", parsed.content_type, sid, e)
+            log.warning("stream fetch failed for %s/%s: %s", content_type, sid, e)
             return []
 
-    nested = await asyncio.gather(*(fetch_one(s) for s in parsed.stremio_ids))
+    nested = await asyncio.gather(*(fetch_one(s) for s in ids))
     return [s for block in nested for s in block]
+
+
+async def _resolve_and_fetch(
+    *,
+    client: StremioClient,
+    resolver: SearchResolver,
+    parsed: ParsedQuery,
+) -> list[dict[str, Any]]:
+    if parsed.stremio_ids:
+        return await _fetch_streams_for_ids(
+            client=client,
+            content_type=parsed.content_type,
+            ids=parsed.stremio_ids,
+        )
+
+    q = parsed.raw_q
+    if not q:
+        return []
+
+    resolved = await resolver.resolve(q)
+    if not resolved:
+        log.info("IMDb suggest returned no results for %r", q)
+        return []
+
+    movie_ids = [imdb_id for ct, imdb_id in resolved if ct == "movie"]
+    tv_ids = [imdb_id for ct, imdb_id in resolved if ct == "series"]
+
+    all_streams: list[dict[str, Any]] = []
+    if movie_ids:
+        all_streams.extend(
+            await _fetch_streams_for_ids(client=client, content_type="movie", ids=movie_ids)
+        )
+    if tv_ids:
+        all_streams.extend(
+            await _fetch_streams_for_ids(client=client, content_type="series", ids=tv_ids)
+        )
+    return all_streams
 
 
 async def _dispatch_search(request: Request, t: str, params: dict[str, str]) -> str:
     client = _client(request)
+    resolver = _resolver(request)
     parsed = parse_query(t=t, params=params)
-    if not parsed.stremio_ids:
-        log.info("no stremio ids from query t=%s params=%s", t, params)
-        return render_channel(items=[])
 
-    streams = await _collect_streams(client=client, parsed=parsed)
+    streams = await _resolve_and_fetch(client=client, resolver=resolver, parsed=parsed)
+
     log.info(
-        "search t=%s ids=%s returned %d streams",
+        "search t=%s q=%r ids=%s → %d streams",
         t,
+        parsed.raw_q,
         parsed.stremio_ids,
         len(streams),
     )
